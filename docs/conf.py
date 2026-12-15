@@ -72,7 +72,36 @@ for _name, _value in et.COLOURS.items():
               f"     - {_COLOURED[_name]}"]
 _write("colours.inc", "\n".join(_rows) + "\n")
 
+_write("spectre.svg", et.spectre_svg(et.spectre_supertile("Delta", 4),
+                                     width=900))
+_write("tile11.svg", et.spectre_svg(et.spectre_supertile("Delta", 0),
+                                    width=160, crop=False, curved=False))
+_write("spectre-tile.svg", et.spectre_svg(et.spectre_supertile("Delta", 0),
+                                          width=160, crop=False))
+_write("mystic.svg", et.spectre_svg(et.spectre_supertile("Gamma", 0),
+                                    width=160, crop=False))
+for _level in range(1, 4):
+    _write(f"spectre-level{_level}.svg",
+           et.spectre_svg(et.spectre_supertile("Delta", _level), width=400,
+                          crop=False))
+
+_SPECTRE_COLOURED = {
+    "Gamma": "The first Spectre of each Mystic (Gamma tile)",
+    **{name: f"The Spectre of each {name} tile"
+       for name in ("Delta", "Theta", "Lambda", "Xi", "Pi", "Sigma", "Phi",
+                    "Psi")},
+    "odd": "The second Spectre of each Mystic, turned by 30°",
+    "outline": "The edges of the Spectres",
+    "background": "The background",
+}
+_rows = [".. list-table::", "   :header-rows: 1", "",
+         "   * - Name", "     - Default", "     - Colours"]
+for _name, _value in et.SPECTRE_COLOURS.items():
+    _rows += [f"   * - ``{_name}``", f"     - ``{_value}``",
+              f"     - {_SPECTRE_COLOURED[_name]}"]
+_write("spectre-colours.inc", "\n".join(_rows) + "\n")
+
 os.environ["COLUMNS"] = "79"
 os.environ["NO_COLOR"] = "1"
-for _command in ("tiling", "clusters", "check"):
+for _command in ("tiling", "spectre", "clusters", "check"):
     _write(f"help-{_command}.txt", _help(_command))

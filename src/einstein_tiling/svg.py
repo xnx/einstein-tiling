@@ -5,6 +5,8 @@ import math
 
 from .geometry import place, to_xy
 from .hat_data import CLUSTERS
+from .spectre import spectre_edges, spectre_polygons
+from .spectre import to_xy as spectre_to_xy
 from .validate import hat_edges, rim
 
 # Cluster figure.
@@ -195,17 +197,22 @@ def metatile_polygons(tiles):
                      for p, _ in CLUSTERS[name].boundary]
 
 
-def _clear_rectangle(edges, aspect):
-    """Return the largest centred rectangle free of the patch's rim."""
+def _clear_rectangle(edges, aspect, to_xy, margin):
+    """Return the largest centred rectangle free of the patch's rim.
+
+    `margin` keeps the rectangle that far inside the rim, in the units of the
+    tiles' edges.
+    """
     points = [to_xy(p) for p, _ in edges]
     cx = sum(x for x, _ in points) / len(points)
     cy = sum(y for _, y in points) / len(points)
     half_height = min(max(abs(x - cx) / aspect, abs(y - cy))
                       for x, y in map(to_xy, (p for p, _ in rim(edges))))
+    half_height -= margin
     return cx, cy, aspect * half_height, half_height
 
 
-def _whole_patch(edges):
+def _whole_patch(edges, to_xy):
     """Return a rectangle around the whole patch, with a small margin."""
     xs, ys = zip(*(to_xy(p) for p, _ in edges))
     half_width = (max(xs) - min(xs)) / 2 + 1
@@ -214,15 +221,64 @@ def _whole_patch(edges):
         half_height
 
 
-def _colours(overrides):
-    """Merge colour overrides into COLOURS, escaped for use in SVG."""
+class _Frame:
+    """The rectangle of the plane that a tiling picture shows, in pixels.
+
+    `edges` are a patch's directed edges, with points that `to_xy` converts
+    to Cartesian coordinates. The other arguments are those of tiling_svg(),
+    and `margin` keeps a cropped rectangle that far inside the patch's rim.
+    """
+
+    def __init__(self, edges, to_xy, *, width, aspect, crop, margin=0):
+        if crop:
+            box = _clear_rectangle(edges, aspect, to_xy, margin)
+        else:
+            box = _whole_patch(edges, to_xy)
+        self.cx, self.cy, self.half_width, self.half_height = box
+        if self.half_width <= 0 or self.half_height <= 0:
+            raise ValueError("no gap-free rectangle: use crop=False")
+        self.width = width
+        self.scale = width / (2 * self.half_width)
+        self.height = 2 * self.half_height * self.scale
+
+    def start(self, background):
+        """Return the opening of the SVG document, with its background."""
+        return [f'<svg xmlns="http://www.w3.org/2000/svg" '
+                f'width="{self.width}" height="{self.height:.0f}" '
+                f'viewBox="0 0 {self.width} {self.height:.0f}">',
+                f'<rect width="100%" height="100%" fill="{background}"/>']
+
+    def shows(self, points):
+        """Return whether any of the points lies on or near the picture."""
+        return any(abs(x - self.cx) <= self.half_width + 8
+                   and abs(y - self.cy) <= self.half_height + 8
+                   for x, y in points)
+
+    def _pixels(self, point):
+        x, y = point
+        return (f"{(x - self.cx + self.half_width) * self.scale:.1f},"
+                f"{(self.cy + self.half_height - y) * self.scale:.1f}")
+
+    def polygon(self, points, style):
+        coordinates = " ".join(map(self._pixels, points))
+        return f'<polygon points="{coordinates}" {style}/>'
+
+    def curved_polygon(self, points, style):
+        """Return a closed path along the curved edges of _curves()."""
+        curves = " ".join(f"C {' '.join(map(self._pixels, curve))}"
+                          for curve in _curves(points))
+        return f'<path d="M {self._pixels(points[0])} {curves} Z" {style}/>'
+
+
+def _colours(overrides, defaults=COLOURS):
+    """Merge colour overrides into the defaults, escaped for use in SVG."""
     overrides = overrides or {}
-    unknown = sorted(set(overrides) - set(COLOURS))
+    unknown = sorted(set(overrides) - set(defaults))
     if unknown:
         raise ValueError(f"unknown colour name {', '.join(unknown)}: use "
-                         f"{', '.join(COLOURS)}")
+                         f"{', '.join(defaults)}")
     return {name: html.escape(value) for name, value in
-            {**COLOURS, **overrides}.items()}
+            {**defaults, **overrides}.items()}
 
 
 def tiling_svg(tiles, *, width=1200, aspect=1.5, crop=True,
@@ -241,40 +297,91 @@ def tiling_svg(tiles, *, width=1200, aspect=1.5, crop=True,
     when no gap-free rectangle can be cropped.
     """
     fills = _colours(colours)
-    edges = hat_edges(tiles)
-    if crop:
-        cx, cy, half_width, half_height = _clear_rectangle(edges, aspect)
-    else:
-        cx, cy, half_width, half_height = _whole_patch(edges)
-    if half_width == 0 or half_height == 0:
-        raise ValueError("no gap-free rectangle: use crop=False")
-    scale = width / (2 * half_width)
-    height = 2 * half_height * scale
-
-    def svg_polygon(points, style):
-        coordinates = " ".join(f"{(x - cx + half_width) * scale:.1f},"
-                               f"{(cy + half_height - y) * scale:.1f}"
-                               for x, y in points)
-        return f'<polygon points="{coordinates}" {style}/>'
-
-    def off_picture(points):
-        return all(abs(x - cx) > half_width + 8
-                   or abs(y - cy) > half_height + 8 for x, y in points)
-
-    parts = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" '
-             f'height="{height:.0f}" viewBox="0 0 {width} {height:.0f}">',
-             f'<rect width="100%" height="100%" fill="{fills["background"]}"/>']
+    frame = _Frame(hat_edges(tiles), to_xy, width=width, aspect=aspect,
+                   crop=crop)
+    parts = frame.start(fills["background"])
     for name, reflected, points in hat_polygons(tiles):
-        if not off_picture(points):
+        if frame.shows(points):
             fill = fills["reflected"] if reflected else fills[name]
-            parts.append(svg_polygon(
+            parts.append(frame.polygon(
                 points, f'fill="{fill}" stroke="{fills["outline"]}" '
                         'stroke-width="0.6"'))
     if show_metatiles:
         for _, points in metatile_polygons(tiles):
-            if not off_picture(points):
-                parts.append(svg_polygon(
+            if frame.shows(points):
+                parts.append(frame.polygon(
                     points, f'fill="none" stroke="{fills["metatile"]}" '
                             'stroke-width="2.5"'))
+    parts.append("</svg>")
+    return "\n".join(parts) + "\n"
+
+
+# Spectre tilings: the default colour of each part of the picture. The tiles'
+# colours are those that spectreviz takes from Figure 5.3 of arXiv:2305.17743.
+SPECTRE_COLOURS = {
+    "Gamma": "#cb9d7e",         # The first Spectre of each Mystic.
+    "Delta": "#a39685",         # The Spectres of the other tiles.
+    "Theta": "#d0d796",
+    "Lambda": "#b8cdb2",
+    "Xi": "#d3b190",
+    "Pi": "#dac5a1",
+    "Sigma": "#bf927e",
+    "Phi": "#e4d5a7",
+    "Psi": "#e0df9c",
+    "odd": "#6e4a35",           # The second Spectre of each Mystic.
+    "outline": "#222",          # The edges of the Spectres.
+    "background": "white",
+}
+
+# Each edge of a curved Spectre is a cubic Bezier curve, with its control
+# points a third and two thirds of the way along the edge, moved off it
+# sideways by 0.6 of its length.
+BEZIER_ALONG = (0.33, 0.67)
+BEZIER_OFFSET = 0.6
+
+
+def _curves(points):
+    """Return each edge of a Spectre as the points of a cubic Bezier curve.
+
+    Adapted from CurvyShape in spectreviz. The edges bulge outwards and
+    inwards in turn, starting from corner 0, so the curves of two Spectres
+    that share an edge coincide. Each curve is (control, control, end), and
+    starts where the one before ends.
+    """
+    curves = []
+    for i, (p, q) in enumerate(zip(points, points[1:] + points[:1])):
+        dx, dy = q[0] - p[0], q[1] - p[1]
+        # The polygon is anticlockwise, so (-dy, dx) points inwards.
+        side = BEZIER_OFFSET if i % 2 else -BEZIER_OFFSET
+        curves.append(tuple((p[0] + along * dx - side * dy,
+                             p[1] + along * dy + side * dx)
+                            for along in BEZIER_ALONG) + (q,))
+    return curves
+
+
+def spectre_svg(tiles, *, width=1200, aspect=1.5, crop=True, curved=True,
+                colours=None):
+    """Return an SVG document showing a patch of Spectres.
+
+    `tiles` is a list of placed tiles, as from spectre_supertile(). With
+    `curved`, the Spectres have curved edges, and without it they are drawn
+    as Tile(1,1), the polygon with straight edges. The other arguments are
+    those of tiling_svg(), and `colours` takes the names in SPECTRE_COLOURS.
+
+    Raises ValueError for an unknown colour name, or when no gap-free
+    rectangle can be cropped.
+    """
+    fills = _colours(colours, SPECTRE_COLOURS)
+    # The margin keeps the curved edges at the rim out of the picture.
+    frame = _Frame(spectre_edges(tiles), spectre_to_xy, width=width,
+                   aspect=aspect, crop=crop, margin=1)
+    shape = frame.curved_polygon if curved else frame.polygon
+    parts = frame.start(fills["background"])
+    for name, odd, points in spectre_polygons(tiles):
+        if frame.shows(points):
+            fill = fills["odd"] if odd else fills[name]
+            parts.append(shape(points, f'fill="{fill}" '
+                                       f'stroke="{fills["outline"]}" '
+                                       'stroke-width="0.6"'))
     parts.append("</svg>")
     return "\n".join(parts) + "\n"

@@ -84,3 +84,34 @@ def test_bad_colour_options_exit_with_status_2(value):
     with pytest.raises(SystemExit) as stop:
         main(["tiling", "--colour", value])
     assert stop.value.code == 2
+
+
+def test_spectre_matches_the_api(tmp_path):
+    path = tmp_path / "out.svg"
+    assert main(["spectre", "-l", "3", "-o", str(path)]) == 0
+    assert path.read_text() == et.spectre_svg(et.spectre_supertile("Delta", 3))
+
+
+def test_spectre_options(tmp_path):
+    path = tmp_path / "out.svg"
+    assert main(["spectre", "-l", "2", "-s", "Gamma", "--straight",
+                 "--no-crop", "--width", "600", "--colour", "odd=navy",
+                 "-o", str(path)]) == 0
+    assert path.read_text() == et.spectre_svg(
+        et.spectre_supertile("Gamma", 2), width=600, crop=False,
+        curved=False, colours={"odd": "navy"})
+
+
+@pytest.mark.parametrize("arguments", [
+    ["spectre", "-s", "H"], ["spectre", "--colour", "H=red"],
+    ["spectre", "--metatiles"], ["tiling", "-s", "Delta"],
+])
+def test_bad_spectre_usage_exits_with_status_2(arguments):
+    with pytest.raises(SystemExit) as stop:
+        main(arguments)
+    assert stop.value.code == 2
+
+
+def test_uncroppable_spectre_is_an_error(capsys):
+    assert main(["spectre", "-l", "0", "-o", "-"]) == 1
+    assert "no gap-free rectangle" in capsys.readouterr().err

@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Tilings by the Spectre, the chiral aperiodic monotile of arXiv:2305.17743,
+  built by the substitution of Craig S. Kaplan's spectreviz, with exact
+  integer coordinates: `spectre_supertile()`, `spectre_svg()`,
+  `spectre_polygons()`, `spectre_edges()` and `SPECTRE_COLOURS`, and the
+  `spectre` command. The Spectres are drawn with curved edges, or with
+  `--straight` (`curved=False`) as Tile(1,1), the polygon with straight
+  edges.
+
+Hat tilings are unchanged.
+
 ## 0.3.0 (8 November 2026)
 
 ### Added
