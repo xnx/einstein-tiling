@@ -45,3 +45,22 @@ Drawing
 .. autofunction:: hat_polygons
 
 .. autofunction:: metatile_polygons
+
+Spectre tilings
+===============
+
+.. autofunction:: spectre_supertile
+
+.. autofunction:: spectre_svg
+
+.. data:: SPECTRE_COLOURS
+
+   The default colours of :func:`spectre_svg`, as a dict from each name to an
+   SVG colour. The tiles' colours are those that spectreviz takes from Figure
+   5.3 of `A chiral aperiodic monotile <https://doi.org/10.5070/C64264241>`_:
+
+   .. include:: _generated/spectre-colours.inc
+
+.. autofunction:: spectre_polygons
+
+.. autofunction:: spectre_edges

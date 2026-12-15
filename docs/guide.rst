@@ -98,6 +98,50 @@ draws Figure 4.1 of the paper: the four clusters of hats, with their metatiles
 and the labels of the matching rules. ``--vertex-numbers`` numbers each hat's
 corners.
 
+Drawing a Spectre tiling
+========================
+
+.. code-block:: console
+
+   $ einstein-tiling spectre --level 4 -o spectre.svg
+
+draws a tiling by Spectres (see :ref:`spectre`):
+
+.. image:: _generated/spectre.svg
+   :alt: A patch of the Spectre tiling. Each Spectre is coloured by the kind
+         of tile it belongs to, and the second Spectre of each Mystic is dark
+         brown.
+
+Each level has about 7.87 times as many tiles as the one before:
+
+.. list-table::
+   :header-rows: 1
+
+   * - Level
+     - Tiles
+     - Spectres
+   * - 3
+     - 496
+     - 559
+   * - 4
+     - 3,905
+     - 4,401
+   * - 5
+     - 30,744
+     - 34,649
+   * - 6
+     - 242,047
+     - 272,791
+
+These are the numbers in the Delta supertile, the default; ``--supertile``
+(or ``-s``) chooses one of the other eight tiles instead: Gamma, Theta,
+Lambda, Xi, Pi, Sigma, Phi or Psi. ``--straight`` draws Tile(1,1), the
+polygon with straight edges from which the Spectre is made. The other options
+are those of ``tiling``, apart from ``--metatiles``, and ``--colour`` takes
+these names:
+
+.. include:: _generated/spectre-colours.inc
+
 Checking a patch
 ================
 
@@ -114,6 +158,10 @@ package.
 
 The checks do not yet notice a *missing* tile: a hole in the middle of a
 patch passes.
+
+The ``check`` command is for hat tilings only. The einstein-tiling package
+does not have matching rules for the Spectre, and checks a patch of Spectres
+only for overlaps, with :func:`~einstein_tiling.spectre_edges`.
 
 Using einstein-tiling from Python
 =================================
@@ -183,6 +231,35 @@ tiles' area grows at each level:
 >>> round((len(hats) - sum(hats)) / sum(hats), 3)
 6.854
 
+Spectres
+--------
+
+:func:`~einstein_tiling.spectre_supertile` returns a Spectre supertile as a
+list of placed tiles:
+
+>>> tiles = et.spectre_supertile("Delta", level=3)
+>>> tiles[:2]
+[('Psi', 0, (0, 0, 0, 0)), ('Delta', 2, (-1, 0, -1, 0))]
+
+Each tile ``(name, k, t)`` is turned anticlockwise by ``k`` × 30°, and ``t``
+has four integer coordinates (see :ref:`spectre-coordinates`).
+:func:`~einstein_tiling.spectre_svg` draws them, with the same options as
+:func:`~einstein_tiling.tiling_svg` and ``curved=False`` for Tile(1,1), and
+:func:`~einstein_tiling.spectre_polygons` gives the 14 corners of each Spectre
+as ``(x, y)`` coordinates.
+
+The second Spectre of each Mystic is the only one turned by an odd multiple of
+30°. There are about 7.873 other Spectres for each of these, very close to
+4 + √15 ≈ 7.873, the factor by which the number of Spectres grows at each
+level:
+
+>>> tiles = et.spectre_supertile("Delta", level=5)
+>>> odd = [odd for _, odd, _ in et.spectre_polygons(tiles)]
+>>> len(odd), sum(odd)
+(34649, 3905)
+>>> round((len(odd) - sum(odd)) / sum(odd), 3)
+7.873
+
 Command-line reference
 ======================
 
@@ -191,6 +268,9 @@ cannot be written, or a patch that breaks the rules) and 2 if its arguments
 are wrong.
 
 .. literalinclude:: _generated/help-tiling.txt
+   :language: text
+
+.. literalinclude:: _generated/help-spectre.txt
    :language: text
 
 .. literalinclude:: _generated/help-clusters.txt

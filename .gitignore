@@ -7,3 +7,4 @@ dist/
 .coverage
 docs/_build/
 docs/_generated/
+.DS_Store
